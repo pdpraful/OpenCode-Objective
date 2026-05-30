@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# OpenCode local runtime state
+.opencode/
+
+# macOS / filesystem metadata
+.DS_Store
+._*
+**/._*
+
+# Logs and diagnostics
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test and coverage output
+coverage/
+.nyc_output/
+test-output/
+test-results/
+
+# Build, package, and cache output
+dist/
+build/
+.cache/
+.tmp/
+tmp/
+*.tgz
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Scratch / dummy files
+hello.txt
+dummy/
+scratch/
+*.tmp
+*.bak

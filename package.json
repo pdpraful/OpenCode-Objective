@@ -1,0 +1,24 @@
+{
+  "name": "objective-plugin",
+  "version": "1.0.0",
+  "description": "Durable autonomous objective loop plugin for OpenCode",
+  "license": "MIT",
+  "type": "module",
+  "main": "objective.js",
+  "bin": {
+    "objective-plugin": "./setup.js"
+  },
+  "scripts": {
+    "test": "node --test test/objective.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "objective.js",
+    "objective/",
+    "objective.md",
+    "setup.js"
+  ],
+  "keywords": ["opencode", "plugin", "objective", "autonomous", "agent"]
+}
