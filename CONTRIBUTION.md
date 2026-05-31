@@ -43,7 +43,7 @@ Expected result:
 - tests pass
 - `npm pack --dry-run` lists only expected package files such as `README.md`, `LICENSE`, `objective.js`, `objective/`, `objective.md`, `setup.js`, and `package.json`
 - the `find` command prints nothing
-- `.opencode/`, `node_modules/`, local state files, temp files, and dummy files are not staged
+- `.opencode/`, `node_modules/`, `test/mocks/`, local state files, temp files, and dummy files are not staged
 
 ## Project Structure
 
@@ -76,4 +76,4 @@ objective-plugin/
 
 OpenCode auto-scans `~/.config/opencode/{plugin,plugins}/*.{js,ts}` and `~/.config/opencode/{command,commands}/**/*.md` on startup.
 
-The setup script also configures the `objective` agent in `~/.config/opencode/opencode.jsonc` to ask by default for shell commands while allowing known-safe prefixes for git inspection, npm, grep, ls, find, and pwd. It also enables external-directory access so projects on external volumes can run without getting stuck behind directory approval prompts.
+The setup script also configures the `objective` agent in `~/.config/opencode/opencode.jsonc` with `bash: { "*": "ask" }` so shell commands always go through OpenCode's approval flow. It also enables external-directory access so projects on external volumes can run without getting stuck behind directory approval prompts.

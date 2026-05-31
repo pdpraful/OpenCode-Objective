@@ -17,6 +17,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Test and coverage output
+/test/mocks/
 coverage/
 .nyc_output/
 test-output/
@@ -26,6 +27,7 @@ test-results/
 dist/
 build/
 .cache/
+.npm-cache/
 .tmp/
 tmp/
 *.tgz

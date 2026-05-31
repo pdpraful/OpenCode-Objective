@@ -179,6 +179,25 @@ describe("Objective Plugin Test Suite", () => {
       assert.strictEqual(current, null)
     })
 
+    it("should block refresh for achieved objectives", async () => {
+      const handler = createObjectiveCommandHandler(store)
+
+      await handler.handle({ command: "/objective Finish release notes" }, {})
+      await store.setStatus("achieved", "Completed release notes.")
+
+      const outputRefresh = {}
+      await handler.handle({ command: "/objective refresh" }, outputRefresh)
+
+      assert.strictEqual(outputRefresh.toast.variant, "warning")
+      assert.match(outputRefresh.toast.message, /Achieved objectives are terminal/)
+      assert.match(outputRefresh.prompt, /Objective Plugin \| Refresh Blocked/)
+
+      const objective = await store.read()
+      assert.strictEqual(objective.status, "achieved")
+      assert.strictEqual(objective.iteration, 0)
+      assert.strictEqual(objective.tokens_used, 0)
+    })
+
     it("should parse OpenCode command hook payloads with separate command and arguments", async () => {
       const handler = createObjectiveCommandHandler(store)
       const output = {}
@@ -397,6 +416,16 @@ describe("Objective Plugin Test Suite", () => {
       )
       assert.strictEqual(updateRes.ok, true)
       assert.strictEqual(updateRes.objective.status, "blocked")
+
+      const invalidUpdateRes = JSON.parse(
+        await tools.update_objective.execute({
+          status: "pursuing",
+          summary: "Should not resume a blocked objective directly",
+        }),
+      )
+      assert.strictEqual(invalidUpdateRes.ok, false)
+      assert.match(invalidUpdateRes.error, /Invalid objective transition: blocked -> pursuing/)
+      assert.strictEqual(invalidUpdateRes.objective.status, "blocked")
     })
   })
 
@@ -421,7 +450,7 @@ describe("Objective Plugin Test Suite", () => {
       assert.ok(pluginInstance.tool)
       assert.ok(pluginInstance.event)
       assert.ok(pluginInstance["command.execute.before"])
-      assert.ok(pluginInstance["tool.execute.before"])
+      assert.strictEqual(pluginInstance["tool.execute.before"], undefined)
       assert.ok(pluginInstance["experimental.session.compacting"])
       assert.ok(pluginInstance["experimental.chat.system.transform"])
 
@@ -439,19 +468,6 @@ describe("Objective Plugin Test Suite", () => {
       assert.strictEqual(outputTransform.system.length, 1)
       assert.match(outputTransform.system[0], /Active Objective:/)
       assert.match(outputTransform.system[0], /Integration Objective/)
-
-      await pluginInstance["tool.execute.before"](
-        { tool: "bash", sessionID: "session-ok" },
-        { args: { command: "pwd" } },
-      )
-
-      await assert.rejects(
-        () => pluginInstance["tool.execute.before"](
-          { tool: "bash", sessionID: "session-ok" },
-          { args: { command: "rm -rf /tmp/objective-plugin-test" } },
-        ),
-        /blocked non-whitelisted bash command/,
-      )
     })
   })
 
@@ -553,26 +569,6 @@ describe("Objective Plugin Test Suite", () => {
       await store.setStatus("achieved", "Done")
       await handler.handle({ command: "/objective status" }, outputAchieved)
       assert.match(outputAchieved.prompt, /✅ Objective Plugin \| Status/)
-    })
-
-    it("should correctly check command whitelisting", async () => {
-      const { isCommandWhitelisted } = await import("../objective/utils.js")
-      assert.strictEqual(isCommandWhitelisted("git status"), true)
-      assert.strictEqual(isCommandWhitelisted("git diff -p"), true)
-      assert.strictEqual(isCommandWhitelisted("npm install --save"), true)
-      assert.strictEqual(isCommandWhitelisted("pwd"), true)
-      assert.strictEqual(isCommandWhitelisted("git add ."), false)
-      assert.strictEqual(isCommandWhitelisted("rm -rf /"), false)
-      assert.strictEqual(isCommandWhitelisted(""), false)
-      assert.strictEqual(isCommandWhitelisted(123), false)
-      
-      // Shell injection/chaining checks
-      assert.strictEqual(isCommandWhitelisted("ls && rm -rf /"), false)
-      assert.strictEqual(isCommandWhitelisted("pwd; cat /etc/passwd"), false)
-      assert.strictEqual(isCommandWhitelisted("git diff | grep test"), false)
-      assert.strictEqual(isCommandWhitelisted("npm install `whoami`"), false)
-      assert.strictEqual(isCommandWhitelisted("pwd $(whoami)"), false)
-      assert.strictEqual(isCommandWhitelisted("ls\nrm -rf /"), false)
     })
 
     it("should skip continuation in handleSessionIdle if there are pending permissions or questions", async () => {
@@ -710,72 +706,6 @@ describe("Objective Plugin Test Suite", () => {
       assert.strictEqual(obj.status, "paused")
       assert.strictEqual(output.toast.variant, "warning")
       assert.match(output.toast.message, /No activity for 30 minutes/)
-    })
-
-    it("should skip all permission gate checks and continue in YOLO mode", async () => {
-      const origYolo = process.env.OPENCODE_YOLO
-      process.env.OPENCODE_YOLO = "true"
-
-      try {
-        await store.create({ objective: "YOLO mode test" })
-
-        let submittedPromptText = ""
-        const mockClient = {
-          app: { log: async () => {} },
-          session: {
-            promptAsync: async (args) => {
-              submittedPromptText = args.body.parts[0].text
-            }
-          }
-        }
-        const loop = createObjectiveLoopHandler(store, mockClient, tempDir)
-
-        // 1. Set active gate
-        loop.handleEvent({ type: "permission.asked", properties: { id: "gate-yolo" } })
-
-        const output = {}
-        await loop.handleSessionIdle({ sessionID: "sess-yolo-1" }, output)
-
-        // Despite active gate, continuation prompt should be submitted in YOLO mode
-        assert.match(submittedPromptText, /Active Objective:/)
-        assert.match(submittedPromptText, /YOLO mode test/)
-      } finally {
-        if (origYolo === undefined) {
-          delete process.env.OPENCODE_YOLO
-        } else {
-          process.env.OPENCODE_YOLO = origYolo
-        }
-      }
-    })
-
-    it("should override whitelist when setWhitelist is called or passed via plugin options", async () => {
-      const { setWhitelist, isCommandWhitelisted } = await import("../objective/utils.js")
-
-      // 1. Direct utility testing
-      setWhitelist(["custom-cmd-1", "custom-cmd-2"])
-      assert.strictEqual(isCommandWhitelisted("custom-cmd-1"), true)
-      assert.strictEqual(isCommandWhitelisted("custom-cmd-2"), true)
-      assert.strictEqual(isCommandWhitelisted("git status"), false)
-
-      // Reset
-      setWhitelist(null)
-      assert.strictEqual(isCommandWhitelisted("git status"), true)
-
-      // 2. Plugin Option configuration testing
-      const mockClient = {
-        app: { log: async () => {} }
-      }
-      const ctx = {
-        directory: tempDir,
-        client: mockClient,
-      }
-
-      await ObjectivePlugin(ctx, { whitelist: ["plugin-opt-cmd"] })
-      assert.strictEqual(isCommandWhitelisted("plugin-opt-cmd"), true)
-      assert.strictEqual(isCommandWhitelisted("git status"), false)
-
-      // Reset for subsequent tests
-      setWhitelist(null)
     })
   })
 })

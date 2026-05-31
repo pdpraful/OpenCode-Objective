@@ -11,6 +11,9 @@
   "scripts": {
     "test": "node --test test/objective.test.js"
   },
+  "devDependencies": {
+    "@opencode-ai/plugin": "^1.0.0"
+  },
   "engines": {
     "node": ">=18"
   },

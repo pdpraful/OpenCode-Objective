@@ -76,65 +76,6 @@ export function triggerToast(client, output, title, message, variant) {
   }
 }
 
-/** @type {string[]} Default whitelisted command prefixes for safe execution. */
-const DEFAULT_WHITELIST = [
-  "git status",
-  "git diff",
-  "git show",
-  "git log",
-  "git rev-parse",
-  "git cat-file",
-  "npm",
-  "grep",
-  "ls",
-  "find",
-  "pwd"
-]
-
-/** @type {string[]|null} Custom whitelist override, set via setWhitelist(). */
-let customWhitelist = null
-
-/**
- * Sets a custom whitelist of command prefixes, overriding DEFAULT_WHITELIST.
- * Pass null or undefined to reset to the default whitelist.
- * @param {string[]|null|undefined} prefixes
- */
-export function setWhitelist(prefixes) {
-  if (prefixes == null) {
-    customWhitelist = null
-    return
-  }
-  if (!Array.isArray(prefixes) || !prefixes.every(p => typeof p === "string")) {
-    throw new TypeError("setWhitelist expects an array of strings or null")
-  }
-  customWhitelist = prefixes
-}
-
-/**
- * Checks if a bash command is in our whitelisted safe list.
- * Prevents shell command chaining and injection.
- * @param {string} cmd
- * @returns {boolean}
- */
-export function isCommandWhitelisted(cmd) {
-  if (!cmd || typeof cmd !== "string") return false
-  const trimmed = cmd.trim()
-
-  // Prevent shell command chaining and substitution/expansion syntax
-  // Rejects operators: ;, &, |, `, $, (, ), \n, \r
-  if (/[\&\;\|`\$\(\)\n\r]/g.test(trimmed)) {
-    return false
-  }
-
-  const prefixes = customWhitelist || DEFAULT_WHITELIST
-  for (const prefix of prefixes) {
-    if (trimmed === prefix || trimmed.startsWith(prefix + " ") || trimmed.startsWith(prefix + "\t")) {
-      return true
-    }
-  }
-  return false
-}
-
 /**
  * Extracts sessionID from event/command input payloads.
  * @param {unknown} input
@@ -162,5 +103,3 @@ export function extractString(input, paths) {
   }
   return undefined
 }
-
-

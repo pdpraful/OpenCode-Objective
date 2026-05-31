@@ -91,15 +91,23 @@ export function createObjectiveCommandHandler(store, client) {
     }
 
     if (action.type === "refresh") {
-      const objective = await store.update((current) => ({
-        ...current,
-        status: "pursuing",
-        iteration: 0,
-        tokens_used: 0,
-      }))
+      const objective = await store.update((current) => {
+        if (current.status === "achieved") return current
+        return {
+          ...current,
+          status: "pursuing",
+          iteration: 0,
+          tokens_used: 0,
+        }
+      })
       if (!objective) {
         triggerToastLocal("Objective Refreshed", "No active objective.", "warning")
         appendPrompt(output, "No active objective.")
+        return
+      }
+      if (objective.status === "achieved") {
+        triggerToastLocal("Objective refresh blocked", "Achieved objectives are terminal. Start a new objective instead.", "warning")
+        appendPrompt(output, formatObjectiveStatus(objective, "Refresh Blocked"))
         return
       }
       const preview = getObjectivePreview(objective.objective)

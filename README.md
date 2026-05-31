@@ -53,13 +53,13 @@ Then run setup:
 objective-plugin
 ```
 
-Setup performs four actions:
+Setup performs three actions:
 
 1. Verifies the Node.js version.
 2. Creates OpenCode symlinks:
    - `~/.config/opencode/plugin/objective.js`
    - `~/.config/opencode/command/objective.md`
-3. Merges objective-agent permissions into `~/.config/opencode/opencode.jsonc`, including external-directory access for projects on external volumes.
+3. Merges objective-agent permissions into `~/.config/opencode/opencode.jsonc`, setting `bash: { "*": "ask" }` and `external_directory: "allow"` for projects on external volumes.
 
 Restart OpenCode after install so it reloads the plugin, command, and permission config.
 
@@ -76,6 +76,8 @@ If setup succeeds, the plugin symlink, command symlink, CLI command, and OpenCod
 ```text
 /objective help
 ```
+
+Any bash command executed by the `objective` agent should then use OpenCode's normal approval prompt.
 
 ---
 
@@ -100,7 +102,7 @@ OpenCode custom commands are still LLM-backed. The plugin hooks the command life
 | `/objective status` | Show current objective, iteration, and token usage |
 | `/objective pause` | Pause the continuation loop |
 | `/objective resume` | Resume a paused objective |
-| `/objective refresh` | Reset iteration/token counters and resume |
+| `/objective refresh` | Reset iteration/token counters and resume a non-achieved objective |
 | `/objective clear` | Remove the active objective entirely |
 | `/objective help` | Show command reference |
 
@@ -124,7 +126,7 @@ Transition the objective status.
 | Arg | Type | Description |
 |-----|------|-------------|
 | `status` | enum | `pursuing` · `paused` · `achieved` · `blocked` · `iteration-limited` |
-| `summary` | string | Note recorded in history (required for `achieved`/`blocked`) |
+| `summary` | string | Note recorded in history (strongly recommended for `achieved`/`blocked`) |
 
 ### `get_objective`
 Read the current objective state. No arguments.
@@ -149,14 +151,15 @@ stateDiagram-v2
     pursuing --> iteration_limited: iteration limit
 
     paused --> pursuing: resume or refresh
-    blocked --> paused: resume command
-    iteration_limited --> paused: refresh command
+    blocked --> pursuing: refresh command
+    iteration_limited --> pursuing: refresh command
 
     achieved --> [*]
 ```
 
-- `achieved` is **terminal** — only `create_objective` or `/objective refresh` can start a new loop
-- `blocked` and `iteration-limited` can be resumed via `/objective resume` → `paused`, then `/objective refresh`
+- `achieved` is **terminal** — start a new loop with `create_objective` or `/objective <task>`
+- `paused` can continue via `/objective resume` or `/objective refresh`
+- `blocked` and `iteration-limited` can be restarted with `/objective refresh`
 
 ---
 
@@ -201,36 +204,21 @@ Use `--max-iterations`, `/objective status`, `/objective pause`, and `/objective
 
 ## Safety Controls & Configuration
 
-The Objective Plugin includes safety controls that help prevent infinite loops, pause for your permission gates, and restrict command execution:
+The Objective Plugin includes safety controls that help prevent infinite loops and pause for your permission gates:
 
 ### 1. Permission Gate Auto-Pause
 To prevent the plugin from continuing while OpenCode is waiting for your approval or clarification:
 * **Reactive Gate Tracking**: The plugin tracks `permission.asked`/`permission.updated` and `permission.replied` events to maintain a list of active gates. It also tracks `question.asked`/`question.replied`/`question.rejected` events. Auto-continuation is suspended if any permission request or question is pending.
 * **Polling Safety Net**: If supported by the client, the plugin also checks `/permission` and `/question` REST API endpoints to confirm there are no outstanding requests before resuming the loop.
-* **External Directory Access**: The installer configures `permission.external_directory = "allow"` globally and for the `objective` agent so projects on external volumes do not get stuck on directory approval prompts during continuation.
+* **External Directory Access**: The installer configures `permission.external_directory = "allow"` specifically for the `objective` agent so projects on external volumes do not get stuck on directory approval prompts during continuation, without globally relaxing host security.
 
-### 2. YOLO Mode
-In development environments where commands are auto-approved, you can bypass all permission checks by setting the environment variable:
-```bash
-export OPENCODE_YOLO=true
-```
-When YOLO mode is active, the plugin continues execution without checking for pending permissions or questions.
-
-### 3. Inactivity TTL Auto-Pause
+### 2. Inactivity TTL Auto-Pause
 If no continuation activity is logged for 30 minutes (e.g., due to a disconnected runner or terminal environment), the plugin automatically transitions the objective to `paused` and triggers a warning notification.
 
-### 4. Configurable Command Whitelist
-The plugin enforces strict command whitelisting to protect against command injection and shell chaining:
-* **Default Whitelist**: Allows standard non-destructive commands (`git status`, `git diff`, `git show`, `git log`, `git rev-parse`, `git cat-file`, `npm`, `grep`, `ls`, `find`, `pwd`).
-* **Custom Whitelist**: You can configure a custom whitelist by initializing the plugin with options:
-  ```javascript
-  ObjectivePlugin(ctx, { whitelist: ["custom-cmd-1", "custom-cmd-2"] })
-  ```
-  Or programmatically:
-  ```javascript
-  import { setWhitelist } from "./objective/utils.js";
-  setWhitelist(["custom-cmd-1", "custom-cmd-2"]);
-  ```
+### 3. Bash Approval Model
+The plugin does not maintain its own command whitelist. Bash approval is delegated to OpenCode:
+* **Ask Every Time**: Setup configures the `objective` agent with `bash: { "*": "ask" }`, so shell commands request user approval through the normal host permission flow.
+* **No Plugin-Side Auto-Allow Rules**: The plugin does not auto-approve `git`, `npm`, or filesystem commands on its own.
 
 ---
 
@@ -278,7 +266,7 @@ OBJECTIVE_BLOCKED: No access to production database credentials.
 The plugin sets `status: blocked`, shows a warning, and stops the loop. After you resolve the blocker, run:
 
 ```
-/objective resume
+/objective refresh
 ```
 
 ---

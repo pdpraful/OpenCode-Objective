@@ -57,6 +57,23 @@ export function createObjectiveTools(store) {
           return JSON.stringify({ ok: false, error: "No active objective. Use create_objective or /objective <objective> first." })
         }
         const objective = await store.setStatus(args.status, args.summary)
+        const transitionRejected =
+          current.status !== args.status &&
+          objective &&
+          objective.status !== args.status
+
+        if (transitionRejected) {
+          return JSON.stringify(
+            {
+              ok: false,
+              error: `Invalid objective transition: ${current.status} -> ${args.status}.`,
+              objective,
+            },
+            null,
+            2,
+          )
+        }
+
         return JSON.stringify({ ok: true, objective }, null, 2)
       },
     }),

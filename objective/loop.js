@@ -68,8 +68,6 @@ export function createObjectiveLoopHandler(store, client, root) {
   /** @param {unknown} input @param {unknown} output */
   async function handleSessionIdle(input, output) {
     if (inFlight) return
-    // YOLO mode: OpenCode auto-approves everything, skip all gate checks
-    const isYolo = process.env.OPENCODE_YOLO === "true" || process.env.OPENCODE_YOLO === "1"
     const sessionID = extractSessionID(input)
     const idleKey = sessionID || `unknown-${Date.now()}-${Math.random()}`
     const now = Date.now()
@@ -81,18 +79,17 @@ export function createObjectiveLoopHandler(store, client, root) {
     if (!objective || objective.status !== "pursuing") return
 
     // Reactive gate check: if we've seen permission.asked events without matching replied events, skip.
-    if (!isYolo && activeGates.size > 0) {
+    if (activeGates.size > 0) {
       await log(client, "info", `objective: ${activeGates.size} active gate(s) tracked via events; skipping continuation`)
       return
     }
-    if (!isYolo && activeQuestions.size > 0) {
+    if (activeQuestions.size > 0) {
       await log(client, "info", `objective: ${activeQuestions.size} active question(s) tracked via events; skipping continuation`)
       return
     }
 
     // Check if there are any pending permission requests or question prompts in the session
     // to avoid sending continuation prompts while the user is actively being prompted.
-    if (!isYolo) {
     try {
       if (client && typeof client === "object") {
         let pendingPermissions = []
@@ -181,7 +178,6 @@ export function createObjectiveLoopHandler(store, client, root) {
       }
     } catch (err) {
       await log(client, "warn", `objective: error checking pending permissions/questions: ${err.message}`)
-    }
     }
 
     if (objective.iteration === 0) {

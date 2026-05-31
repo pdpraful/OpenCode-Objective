@@ -2,23 +2,16 @@ import { createObjectiveCommandHandler } from "./command.js"
 import { createObjectiveStore } from "./objective-store.js"
 import { createObjectiveLoopHandler } from "./loop.js"
 import { createObjectiveTools } from "./tools.js"
-import { extractSessionID, get, isCommandWhitelisted, isRecord } from "./utils.js"
+import { isRecord } from "./utils.js"
 
 /** @type {import("@opencode-ai/plugin").Plugin} */
-export const ObjectivePlugin = async (ctx, options) => {
+export const ObjectivePlugin = async (ctx) => {
   const rootFromCtx = ctx.directory || ctx.worktree || ctx.root
   const root = rootFromCtx || process.cwd()
   const store = createObjectiveStore(root)
   const command = createObjectiveCommandHandler(store, ctx.client)
   const loop = createObjectiveLoopHandler(store, ctx.client, root)
   const objectiveTools = createObjectiveTools(store)
-
-  // Configure command whitelist from plugin options if provided
-  if (options && Array.isArray(options.whitelist)) {
-    const { setWhitelist } = await import("./utils.js")
-    setWhitelist(options.whitelist)
-    await loop.log(ctx.client, "info", `objective: custom whitelist configured with ${options.whitelist.length} entries`)
-  }
 
   await loop.log(ctx.client, "info", `objective initialized at ${root}`)
 
@@ -54,27 +47,6 @@ export const ObjectivePlugin = async (ctx, options) => {
         await command.handle(input, output)
       } catch (err) {
         await loop.log(ctx.client, "error", `Error in command.execute.before: ${err.message}`)
-      }
-    },
-    "tool.execute.before": async (input, output) => {
-      try {
-        const toolName = get(input, "tool")
-        if (toolName !== "bash") return
-
-        const objective = await store.read()
-        if (!objective || objective.status !== "pursuing") return
-
-        const sessionID = extractSessionID(input)
-        if (objective.session_id && sessionID && objective.session_id !== sessionID) return
-
-        const commandText = get(output, "args.command")
-        if (typeof commandText !== "string") return
-        if (isCommandWhitelisted(commandText)) return
-
-        throw new Error(`objective: blocked non-whitelisted bash command: ${commandText}`)
-      } catch (err) {
-        await loop.log(ctx.client, "error", `Error in tool.execute.before: ${err.message}`)
-        throw err
       }
     },
     "experimental.session.compacting": async (input, output) => {
